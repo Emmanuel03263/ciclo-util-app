@@ -1,5 +1,5 @@
 export const environment = {
   production: false,
-  supabaseUrl: '', // Pega aquí el Project URL de Supabase.
-  supabaseAnonKey: '', // Pega aquí la publishable/anon key. Nunca uses la service_role key.
-};
+  supabaseUrl: 'https://lxlhendwplazjolnlpoy.supabase.co',
+  supabaseAnonKey: 'sb_publishable_US_5hbkQVJTmjUU6s8c3Pg_rifESx7x',
+}
