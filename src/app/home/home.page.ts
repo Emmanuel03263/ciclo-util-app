@@ -99,7 +99,14 @@ export class HomePage implements OnInit {
     else if (/pantalla|vidrio|display|golpe/.test(text)) this.diagnosis = 'Podría haber daño en pantalla, conector o carcasa. Evita presionarlo y pide una evaluación y presupuesto antes de repararlo.';
     else if (/ruido|vibra|motor|lavadora/.test(text)) this.diagnosis = 'Podría haber desgaste, obstrucción o una pieza suelta. Desconéctalo antes de moverlo y solicita revisión técnica.';
     else this.diagnosis = 'Con la información disponible no se puede confirmar una causa. Un técnico debe revisar el objeto y emitir un diagnóstico.';
-    this.section = 'objetos'; this.notice = ''; this.cdr.markForCheck();
+    this.notice = ''; this.cdr.markForCheck();
+  }
+  closeOrientation(): void { this.selectedObject = null; this.cdr.markForCheck(); }
+  repairSelectedObject(): void {
+    if (!this.selectedObject) return;
+    this.repairObjectId = this.selectedObject.id;
+    this.closeOrientation();
+    this.go('tecnicos');
   }
   get mineObjects(): ReusableObject[] { return this.data.objects.filter(x => x.owner_id === this.data.user?.id); }
   get mineRequests(): RepairRequest[] { return this.data.requests.filter(x => x.owner_id === this.data.user?.id); }
