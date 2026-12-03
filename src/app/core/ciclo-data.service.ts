@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { AppUser, Donation, DonationRequest, RepairQuote, RepairRequest, ReusableObject, TechnicianProfile, UserRole } from './models';
+import { AppNotification, AppUser, Donation, DonationRequest, RepairQuote, RepairRequest, RepairReview, ReusableObject, TechnicianApplication, TechnicianProfile, UserRole } from './models';
 import { supabase, supabaseConfigured } from './supabase.client';
 
 @Injectable({ providedIn: 'root' })
@@ -11,6 +11,10 @@ export class CicloDataService {
   quotes: RepairQuote[] = [];
   donationRequests: DonationRequest[] = [];
   technicians: TechnicianProfile[] = [];
+  technicianApplications: TechnicianApplication[] = [];
+  myTechnicianApplication: TechnicianApplication | null = null;
+  notifications: AppNotification[] = [];
+  reviews: RepairReview[] = [];
   dataLoadError = '';
   readonly revision = signal(0);
   readonly onlineBackend = supabaseConfigured;
@@ -88,21 +92,28 @@ export class CicloDataService {
 
   async refresh(): Promise<void> {
     if (!supabase) { this.clearData(); return; }
-    const [objects, requests, donations, quotes, donationRequests, technicians] = await Promise.all([
+    const [objects, requests, donations, quotes, donationRequests, technicians, applications, notifications, reviews] = await Promise.all([
       supabase.from('objects').select('*').order('created_at', { ascending: false }),
       supabase.from('repair_requests').select('*, objects(name,image_url)').order('created_at', { ascending: false }),
       supabase.from('donations').select('*, profiles(full_name)').order('created_at', { ascending: false }),
       supabase.from('quotes').select('*').order('created_at', { ascending: false }),
       supabase.from('donation_requests').select('*').order('created_at', { ascending: false }),
       supabase.rpc('list_technicians'),
+      supabase.from('technician_applications').select('*').order('created_at', { ascending: false }),
+      supabase.from('notifications').select('id,title,body,read_at,created_at').order('created_at', { ascending: false }).limit(30),
+      supabase.from('reviews').select('*').order('created_at', { ascending: false }),
     ]);
-    for (const result of [objects, requests, donations, quotes, donationRequests, technicians]) if (result.error) throw result.error;
+    for (const result of [objects, requests, donations, quotes, donationRequests, technicians, applications, notifications, reviews]) if (result.error) throw result.error;
     this.objects = (objects.data || []) as ReusableObject[];
     this.requests = (requests.data || []).map((r: any) => ({ ...r, object_name: r.objects?.name, object_image_url: r.objects?.image_url })) as RepairRequest[];
     this.donations = (donations.data || []).map((d: any) => ({ ...d, owner_name: d.profiles?.full_name })) as Donation[];
     this.quotes = (quotes.data || []) as RepairQuote[];
     this.donationRequests = (donationRequests.data || []) as DonationRequest[];
     this.technicians = (technicians.data || []) as TechnicianProfile[];
+    this.technicianApplications = (applications.data || []) as TechnicianApplication[];
+    this.myTechnicianApplication = this.technicianApplications.find(a => a.user_id === this.user?.id) || null;
+    this.notifications = (notifications.data || []) as AppNotification[];
+    this.reviews = (reviews.data || []) as RepairReview[];
     this.notifyView();
   }
 
@@ -112,6 +123,15 @@ export class CicloDataService {
     const image_url = await this.uploadImage(input.imageFile);
     const { imageFile: _imageFile, ...objectData } = input;
     const { error } = await supabase.from('objects').insert({ ...objectData, image_url, owner_id: this.user.id });
+    if (error) throw error;
+    await this.refresh();
+  }
+
+  async updateObject(id: string, input: Pick<ReusableObject, 'name' | 'category' | 'description' | 'condition'> & { imageFile?: File | null }): Promise<void> {
+    if (!this.user || !supabase) throw new Error('Inicia sesión y conecta Supabase antes de editar.');
+    const values: Record<string, string> = { name: input.name, category: input.category, description: input.description, condition: input.condition };
+    if (input.imageFile) values['image_url'] = await this.uploadImage(input.imageFile);
+    const { error } = await supabase.from('objects').update(values).eq('id', id);
     if (error) throw error;
     await this.refresh();
   }
@@ -140,7 +160,23 @@ export class CicloDataService {
     await this.refresh();
   }
 
-  async setDonationRequestStatus(id: string, status: 'aceptada' | 'rechazada'): Promise<void> {
+  async updateDonation(id: string, input: Pick<Donation, 'title' | 'category' | 'description' | 'condition'> & { imageFile?: File | null }): Promise<void> {
+    if (!this.user || !supabase) throw new Error('Inicia sesión y conecta Supabase antes de editar.');
+    const values: Record<string, string> = { title: input.title, category: input.category, description: input.description, condition: input.condition };
+    if (input.imageFile) values['image_url'] = await this.uploadImage(input.imageFile);
+    const { error } = await supabase.from('donations').update(values).eq('id', id);
+    if (error) throw error;
+    await this.refresh();
+  }
+
+  async deleteDonation(id: string): Promise<void> {
+    if (!supabase) throw new Error('Supabase no está conectado; no se eliminó la publicación.');
+    const { error } = await supabase.from('donations').delete().eq('id', id);
+    if (error) throw error;
+    await this.refresh();
+  }
+
+  async setDonationRequestStatus(id: string, status: 'aceptada' | 'rechazada' | 'entregada'): Promise<void> {
     if (!supabase) throw new Error('Supabase no está conectado; no se actualizó la solicitud.');
     const { error } = await supabase.from('donation_requests').update({ status }).eq('id', id);
     if (error) throw error;
@@ -167,16 +203,44 @@ export class CicloDataService {
 
   async acceptQuote(quote: RepairQuote): Promise<void> {
     if (!supabase) throw new Error('Supabase no está conectado; no se actualizó ningún dato.');
-    const { error: quoteError } = await supabase.from('quotes').update({ status: 'aceptada' }).eq('id', quote.id);
-    if (quoteError) throw quoteError;
-    const { error } = await supabase.from('repair_requests').update({ technician_id: quote.technician_id, status: 'aprobada' }).eq('id', quote.request_id);
+    const { error } = await supabase.rpc('accept_repair_quote', { p_quote_id: quote.id });
     if (error) throw error;
     await this.refresh();
   }
 
   async setRepairStatus(id: string, status: string): Promise<void> {
     if (!supabase) throw new Error('Supabase no está conectado; no se actualizó ningún dato.');
-    const { error } = await supabase.from('repair_requests').update({ status }).eq('id', id); if (error) throw error;
+    const { error } = await supabase.rpc('set_repair_status', { p_request_id: id, p_status: status }); if (error) throw error;
+    await this.refresh();
+  }
+
+  async applyAsTechnician(input: { bio: string; specialties: string[]; serviceArea: string; phone: string }): Promise<void> {
+    if (!supabase) throw new Error('Supabase no está conectado.');
+    const { error } = await supabase.rpc('submit_technician_application', { p_bio: input.bio.trim(), p_specialties: input.specialties, p_service_area: input.serviceArea.trim(), p_phone: input.phone.trim() });
+    if (error) throw error;
+    await this.refresh();
+  }
+
+  async reviewTechnicianApplication(id: string, approve: boolean, note = ''): Promise<void> {
+    if (!supabase) throw new Error('Supabase no está conectado.');
+    const { error } = await supabase.rpc('review_technician_application', { p_application_id: id, p_approve: approve, p_note: note });
+    if (error) throw error;
+    await this.refresh();
+    const currentUser = this.user;
+    if (approve && currentUser && currentUser.id === this.technicianApplications.find(a => a.id === id)?.user_id) await this.loadProfileAndData(currentUser.id, currentUser.email);
+  }
+
+  async submitReview(requestId: string, technicianId: string, rating: number, comment: string): Promise<void> {
+    if (!supabase || !this.user) throw new Error('Inicia sesión primero.');
+    const { error } = await supabase.from('reviews').insert({ request_id: requestId, reviewer_id: this.user.id, technician_id: technicianId, rating, comment: comment.trim() || null });
+    if (error) throw error;
+    await this.refresh();
+  }
+
+  async markNotificationRead(id: string): Promise<void> {
+    if (!supabase) throw new Error('Supabase no está conectado.');
+    const { error } = await supabase.rpc('mark_notification_read', { p_notification_id: id });
+    if (error) throw error;
     await this.refresh();
   }
 
@@ -193,6 +257,6 @@ export class CicloDataService {
     return supabase.storage.from('ciclo-util-images').getPublicUrl(path).data.publicUrl;
   }
 
-  private clearData(): void { this.objects = []; this.requests = []; this.donations = []; this.quotes = []; this.donationRequests = []; this.technicians = []; this.dataLoadError = ''; this.notifyView(); }
+  private clearData(): void { this.objects = []; this.requests = []; this.donations = []; this.quotes = []; this.donationRequests = []; this.technicians = []; this.technicianApplications = []; this.myTechnicianApplication = null; this.notifications = []; this.reviews = []; this.dataLoadError = ''; this.notifyView(); }
   private notifyView(): void { this.revision.update(value => value + 1); }
 }

@@ -36,3 +36,16 @@
 /* @import "@ionic/angular/css/palettes/dark.class.css"; */
 /* El tema de Ciclo Útil usa fondo claro constante para mantener contraste uniforme. */
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* Ciclo Útil: accesibilidad y componentes de actividad/seguimiento */
+.notification-row { display: flex; align-items: flex-start; gap: 14px; padding: 16px 0; border-bottom: 1px solid #e5ece8; }
+.notification-row p { margin: 5px 0; color: #697871; }
+.notification-dot { width: 9px; height: 9px; flex: 0 0 9px; margin-top: 7px; border-radius: 50%; background: #c8d3ce; }
+.notification-dot.unread { background: #0c7664; box-shadow: 0 0 0 4px #e5f3ee; }
+.notification-row .grow { min-width: 0; }
+.application-form { display: grid; gap: 14px; margin-top: 18px; }
+.application-form select[multiple] { min-height: 116px; }
+.review-box, .status-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; gap: 12px; margin-top: 16px; padding: 16px; border-radius: 14px; background: #f4f8f5; }
+.review-box textarea { grid-column: 1 / -1; }
+.review-box button { justify-self: start; }
+.status-tools label { max-width: 320px; }

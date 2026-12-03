@@ -1,69 +1,72 @@
-# Ciclo Útil — Ionic + Angular + Supabase
+# Ciclo Útil
 
-Aplicación web adaptable para registrar objetos dañados, solicitar reparación, enviar presupuestos como técnico y publicar o solicitar donaciones. Ionic/Angular componen la interfaz y Supabase proporciona autenticación, base de datos PostgreSQL y políticas de seguridad.
+Aplicación web responsive desarrollada con Ionic + Angular y Supabase. Permite registrar objetos con fotografías, pedir orientación inicial, solicitar reparación, comparar presupuestos, coordinar donaciones y reutilización, y administrar el acceso de técnicos.
 
 ## Requisitos
 
-- Node.js 22.22.3 o superior dentro de la serie 22, o Node 24.15 o superior (recomendado), npm y Visual Studio Code.
-- Cuenta de Supabase. Sin las credenciales configuradas, el formulario permanece visible, pero registro, inicio de sesión y operaciones de datos quedan bloqueados. No se crean cuentas ni registros ficticios.
+- Node.js `22.22.3+` en la serie 22 o `24.15+`.
+- npm y Visual Studio Code.
+- Un proyecto Supabase configurado con Auth, PostgreSQL y Storage.
 
-## Ejecutar la interfaz
+## Ejecutar
 
-1. Abre la carpeta `ciclo-util-app` en Visual Studio Code.
-2. En **Terminal → New Terminal**, ejecuta `npm install` (solo la primera vez).
-3. Ejecuta `npm start` y abre la dirección local que muestre Angular, normalmente `http://localhost:4200`.
-4. Antes de iniciar sesión o registrar usuarios, conecta el proyecto Supabase siguiendo la sección siguiente. El inicio de sesión solo acepta cuentas existentes en Supabase.
-
-## Conectar Supabase (para que los datos sean reales y compartidos)
-
-1. En [supabase.com](https://supabase.com), crea un proyecto y guarda de forma privada la contraseña de base de datos.
-2. Abre **SQL Editor → New query**, pega y ejecuta `supabase/migrations/202611150001_initial_schema.sql`.
-3. En Supabase, abre **Project Settings → API Keys** (o **Connect**) y copia **Project URL** y la clave **publishable**; en proyectos antiguos puede aparecer como `anon`.
-4. Pega esos dos valores en `src/environments/environment.ts` (`supabaseUrl`, `supabaseAnonKey`). La aplicación solo usa la clave pública. **No coloques nunca `service_role` o `secret key` en Angular, en Git ni en Drive.**
-5. En **Authentication → URL Configuration**, agrega `http://localhost:4200/**` a **Redirect URLs**. En **Authentication → Sign In / Providers → Email**, activa el proveedor y mantén **Confirm email** habilitado. Así, cada usuario debe abrir el enlace enviado a su buzón real antes de iniciar sesión. El SMTP predeterminado de Supabase solo envía a correos de miembros de tu organización; para confirmar correos de usuarios externos hay que configurar SMTP propio. Consulta la guía oficial antes de hacerlo.
-6. Reinicia `npm start`, registra un usuario y revisa **Authentication → Users** y **Table Editor → profiles**. Las políticas RLS del SQL limitan el acceso por cuenta.
-7. Para revisar el proyecto en otro equipo, usa un usuario de prueba y comparte el código. No compartas contraseñas, claves secretas ni la cuenta de propietario de Supabase.
-
-La tabla `profiles` crea cada perfil automáticamente. Todos los registros nuevos son `client`; la pantalla pública nunca permite elevar privilegios. Para preparar una cuenta de técnico o administrador en el proyecto de clase, busca el UUID del usuario en **Authentication → Users** y ejecuta en SQL Editor, sustituyendo el UUID:
-
-```sql
-update public.profiles
-set role = 'technician'
-where id = 'UUID-DEL-USUARIO';
--- Para la cuenta administradora, cambia technician por admin.
+```powershell
+cd "C:\Users\ENMANUEL\Desktop\CICLO UTIL\ciclo-util-app"
+npm ci
+npm start
 ```
 
-Conviene usar una cuenta de prueba aparte como administrador y restringirla al equipo. La política de base de datos permite que solo un administrador existente cambie roles desde la aplicación; el primer rol administrador se asigna en SQL.
+Abre `http://localhost:4200`. La aplicación no inventa usuarios ni guarda datos de demostración: hay que conectar Supabase en `src/environments/environment.ts` antes de registrar o iniciar sesión.
+
+## Preparar Supabase
+
+Ejecuta en **Supabase → SQL Editor** las migraciones en orden:
+
+1. `supabase/migrations/202611150001_initial_schema.sql`
+2. `supabase/migrations/202611160001_photos_and_repair_policies.sql`
+3. `supabase/migrations/202612010001_roles_notifications_reviews.sql`
+
+Configura la URL del proyecto y su clave **publishable** en `src/environments/environment.ts`. Nunca pongas `service_role`, claves secretas ni la contraseña de base de datos en Angular o GitHub. En Authentication configura el proveedor Email, confirmación de correo y las URL de redirección local y de producción. Para correos a usuarios externos, configura SMTP propio.
+
+La tercera migración agrega aprobación de técnicos, control de transiciones de reparación, aceptación atómica de presupuestos, notificaciones y métricas de valoración. Sin ejecutarla, estas nuevas pantallas llamarán a funciones que todavía no existen en Supabase.
+
+## Roles
+
+- **Cliente:** registra y edita sus objetos, consulta orientación inicial, solicita reparación, compara presupuestos, sigue estados, publica o solicita donaciones y valora reparaciones completadas.
+- **Técnico:** solicita acceso desde su perfil. Tras aprobación administrativa ve solicitudes abiertas, envía presupuestos y actualiza el progreso de trabajos que le asignaron.
+- **Administrador:** revisa y aprueba/rechaza perfiles técnicos, consulta métricas y supervisa reparaciones. El rol de administrador se asigna directamente en Supabase; nunca se ofrece en el formulario público.
+
+Las políticas de Row Level Security (RLS) en Postgres son el control real de acceso. Ocultar una pantalla en la interfaz no reemplaza esos permisos.
+
+## Navegación principal
+
+```text
+Registro / inicio de sesión
+├─ Cliente: Inicio → Mis objetos → Orientación → Técnicos → Reparaciones
+│                              └→ Donaciones → Solicitar / aceptar → Entrega
+├─ Técnico: Perfil → Solicitar aprobación → Panel técnico → Solicitudes abiertas
+│                                                   └→ Presupuesto → Trabajo asignado → Entrega
+└─ Administrador: Resumen → Administración → Aprobar técnico / supervisar actividad
+
+Los tres roles → Notificaciones → Mi perfil → Cerrar sesión
+```
+
+Consulta `docs/GUIA_FUNCIONAL_CICLO_UTIL.md` para pantallas, reglas, estados, configuración de cuentas y alcance pendiente.
+
+## Importante sobre orientación
+
+La orientación disponible actualmente busca patrones de palabras en la descripción. Es un apoyo básico y no un análisis de imagen, una inteligencia artificial conectada ni un diagnóstico profesional. La integración de IA requiere un servicio externo/Edge Function, una clave guardada en servidor y una definición de proveedor/costo.
 
 ## Estructura
 
 ```text
-ciclo-util-app/
-├── src/app/core/                 # Tipos, cliente Supabase y acceso a datos
-├── src/app/home/                 # Interfaz responsive y flujos principales
-├── src/environments/             # Configuración de desarrollo/producción
-├── supabase/migrations/          # Tablas, relaciones, índices y RLS
-├── angular.json                  # Configuración Angular
-├── capacitor.config.ts           # Base para empaquetar Android/iOS
-└── package.json                  # Ionic, Angular y supabase-js
+src/app/core/                 Modelos, servicio de datos y cliente Supabase
+src/app/home/                 Interfaz responsive y vistas por rol
+src/environments/             Configuración pública de conexión
+supabase/migrations/          Esquema, almacenamiento, RLS y funciones SQL
+docs/                         Guía funcional y alcance
 ```
 
-## Avance implementado
+## Comprobación local
 
-- Registro, inicio y cierre de sesión reales con Supabase; correo de formato válido y verificación de propiedad mediante confirmación en el correo.
-- Roles cliente, técnico y administrador; rol seguro por defecto `client`.
-- CRUD inicial de objetos (crear, consultar y eliminar), solicitudes de reparación, presupuestos, cambios de estado y publicaciones/solicitudes de donación.
-- Inicio con indicadores, seguimiento y panel de actividad administrativa.
-- Orientación inicial basada en reglas de texto. **No representa IA conectada ni diagnóstico profesional.**
-- Esquema Supabase con perfil, objetos, reparaciones, cotizaciones, donaciones, solicitudes de donación, reseñas y notificaciones; políticas RLS e índices.
-- Adaptación para escritorio y móvil.
-
-## Pendiente para el siguiente tramo
-
-- Conectar las credenciales del proyecto Supabase del equipo y validar registros con más de una cuenta.
-- Subida real de imágenes a Storage; IA real; aceptación formal de presupuestos y coordinación de entrega; reseñas y notificaciones persistidas; verificación del perfil técnico; pruebas de permisos y despliegue.
-- La aplicación está en versión de avance académico; no incluye todavía cobros ni chat externo.
-
-## Actividad de equipo sugerida
-
-Si se dividen entre José Emmanuel y Yeuri: Emmanuel puede liderar la interfaz Ionic, autenticación y conexión Supabase; Yeuri puede ejecutar/revisar el SQL, probar roles/RLS y preparar catálogo, ejemplos y evidencias. Ambos revisan el flujo de objetos→solicitudes→presupuestos→seguimiento y comparten la carpeta/repositorio al líder para Drive.
+`npm run build` compila la aplicación Angular. La compilación no confirma que las migraciones remotas estén aplicadas, que el SMTP envíe correo ni que los permisos se comporten correctamente en el proyecto Supabase; esas verificaciones requieren probar cuentas reales de cada rol.
