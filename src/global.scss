@@ -48,4 +48,15 @@
 .review-box, .status-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); align-items: end; gap: 12px; margin-top: 16px; padding: 16px; border-radius: 14px; background: #f4f8f5; }
 .review-box textarea { grid-column: 1 / -1; }
 .review-box button { justify-self: start; }
+.ai-consent { display:flex; align-items:flex-start; gap:10px; margin:16px 0; padding:13px; border:1px solid #dce8e0; border-radius:10px; background:#f5f9f6; color:#45584e; font-size:11px; line-height:1.55; cursor:pointer; }
+.ai-consent input { flex:0 0 auto; width:16px; height:16px; margin:1px 0 0; accent-color:#145447; }
+.orientation-dialog .orientation-intro,.orientation-dialog .orientation-disclaimer { font-size:12px; line-height:1.6; color:#5b6e64; }
+.orientation-dialog .ai-error { margin:12px 0; }
+.ai-result { margin-top:16px; padding:16px; border:1px solid #d9e8df; border-radius:12px; background:#f7fbf8; }
+.ai-result h3 { margin:15px 0 6px; color:#164e40; font-size:13px; }
+.ai-result h3:first-of-type { margin-top:12px; }
+.ai-result p,.ai-result li { color:#4b5d53; font-size:12px; line-height:1.6; }
+.ai-result ul { padding-left:20px; margin:5px 0 12px; }
+.ai-result small { display:block; margin-top:12px; color:#68796f; font-size:10px; line-height:1.5; }
+.orientation-disclaimer { margin:14px 0; padding:11px; border-radius:9px; background:#fbf5e8; }
 .status-tools label { max-width: 320px; }

@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { AppNotification, AppUser, Donation, DonationRequest, RepairQuote, RepairRequest, RepairReview, ReusableObject, TechnicianApplication, TechnicianProfile, UserRole } from './models';
+import { AppNotification, AppUser, Donation, DonationRequest, ObjectOrientationResult, RepairQuote, RepairRequest, RepairReview, ReusableObject, TechnicianApplication, TechnicianProfile, UserRole } from './models';
 import { supabase, supabaseConfigured } from './supabase.client';
 
 @Injectable({ providedIn: 'root' })
@@ -44,7 +44,7 @@ export class CicloDataService {
       this.dataLoadError = '';
       this.notifyView();
     } catch (loadError) {
-      this.dataLoadError = `La sesión inició, pero no se pudieron cargar el perfil o los datos: ${loadError instanceof Error ? loadError.message : 'error de conexión'}`;
+      this.dataLoadError = `La sesión inició, pero falló la carga de datos: ${this.describeError(loadError)}`;
       this.notifyView();
     }
   }
@@ -103,7 +103,14 @@ export class CicloDataService {
       supabase.from('notifications').select('id,title,body,read_at,created_at').order('created_at', { ascending: false }).limit(30),
       supabase.from('reviews').select('*').order('created_at', { ascending: false }),
     ]);
-    for (const result of [objects, requests, donations, quotes, donationRequests, technicians, applications, notifications, reviews]) if (result.error) throw result.error;
+    const namedResults: Array<[string, { error: { message: string; code?: string } | null }]> = [
+      ['objects', objects], ['repair_requests', requests], ['donations', donations], ['quotes', quotes],
+      ['donation_requests', donationRequests], ['RPC list_technicians', technicians],
+      ['technician_applications', applications], ['notifications', notifications], ['reviews', reviews],
+    ];
+    for (const [source, result] of namedResults) {
+      if (result.error) throw new Error(`${source}: ${result.error.message}${result.error.code ? ` (${result.error.code})` : ''}`);
+    }
     this.objects = (objects.data || []) as ReusableObject[];
     this.requests = (requests.data || []).map((r: any) => ({ ...r, object_name: r.objects?.name, object_image_url: r.objects?.image_url })) as RepairRequest[];
     this.donations = (donations.data || []).map((d: any) => ({ ...d, owner_name: d.profiles?.full_name })) as Donation[];
@@ -244,6 +251,24 @@ export class CicloDataService {
     await this.refresh();
   }
 
+  async analyzeObjectWithAi(objectId: string): Promise<ObjectOrientationResult> {
+    if (!supabase || !this.user) throw new Error('Inicia sesión para analizar un objeto.');
+    const { data, error } = await supabase.functions.invoke<ObjectOrientationResult>('object-orientation', { body: { object_id: objectId } });
+    if (error) {
+      let message = error.message || 'No se pudo ejecutar la orientación IA.';
+      const context = (error as Error & { context?: unknown }).context;
+      if (context instanceof Response) {
+        try {
+          const payload = await context.clone().json();
+          if (typeof payload?.error === 'string') message = payload.error;
+        } catch { /* conserva el mensaje general de Functions */ }
+      }
+      throw new Error(message);
+    }
+    if (!data || !Array.isArray(data.possible_causes) || !Array.isArray(data.safe_steps)) throw new Error('El servicio de orientación devolvió una respuesta incompleta.');
+    return data;
+  }
+
   hasRequestedDonation(id: string): boolean { return !!this.user && this.donationRequests.some(r => r.donation_id === id && r.requester_id === this.user?.id); }
 
   private async uploadImage(file: File): Promise<string> {
@@ -258,5 +283,10 @@ export class CicloDataService {
   }
 
   private clearData(): void { this.objects = []; this.requests = []; this.donations = []; this.quotes = []; this.donationRequests = []; this.technicians = []; this.technicianApplications = []; this.myTechnicianApplication = null; this.notifications = []; this.reviews = []; this.dataLoadError = ''; this.notifyView(); }
+  private describeError(error: unknown): string {
+    if (error instanceof Error) return error.message;
+    if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message);
+    try { return JSON.stringify(error) || 'error desconocido'; } catch { return 'error desconocido'; }
+  }
   private notifyView(): void { this.revision.update(value => value + 1); }
 }

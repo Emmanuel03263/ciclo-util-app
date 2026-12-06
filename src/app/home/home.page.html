@@ -66,10 +66,21 @@
     <section class="orientation-dialog" role="dialog" aria-modal="true" aria-labelledby="orientation-title" (click)="$event.stopPropagation()">
       <button class="close" aria-label="Cerrar orientación" (click)="closeOrientation()">×</button>
       <img class="orientation-photo" *ngIf="selectedObject.image_url" [src]="selectedObject.image_url" [alt]="selectedObject.name">
-      <span class="eyebrow">ORIENTACIÓN INICIAL · {{selectedObject.name}}</span>
-      <h2 id="orientation-title">Posibles causas y próximos pasos</h2>
-      <p>{{diagnosis}}</p>
-      <small>Es una orientación básica basada en la descripción. No es un diagnóstico profesional ni un análisis de IA.</small>
+      <span class="eyebrow">ORIENTACIÓN DEL OBJETO · {{selectedObject.name}}</span>
+      <h2 id="orientation-title">Analiza foto y descripción</h2>
+      <p class="orientation-intro">La IA revisará la imagen y la descripción para sugerir causas posibles y próximos pasos seguros. No confirma averías.</p>
+      <label class="ai-consent"><input type="checkbox" [(ngModel)]="aiConsent" name="aiConsent"><span>Entiendo que la foto y la descripción de este objeto se enviarán a OpenAI para generar la orientación. Puede aplicarse un costo de uso del servicio.</span></label>
+      <div class="flash error ai-error" *ngIf="aiError" role="alert">{{aiError}}</div>
+      <button class="primary wide" [disabled]="!aiConsent || aiBusy" (click)="analyzeSelectedObject()">{{aiBusy?'Analizando foto y descripción…':'Analizar con IA'}}</button>
+      <div class="ai-result" *ngIf="orientationResult" aria-live="polite">
+        <span class="status">Confianza {{orientationResult.confidence}}</span>
+        <h3>Orientación</h3><p>{{orientationResult.summary}}</p>
+        <h3>Posibles causas</h3><ul><li *ngFor="let cause of orientationResult.possible_causes">{{cause}}</li></ul>
+        <h3>Pasos seguros</h3><ul><li *ngFor="let step of orientationResult.safe_steps">{{step}}</li></ul>
+        <h3>¿Reparar o reutilizar?</h3><p>{{orientationResult.repair_or_reuse}}</p>
+        <small>{{orientationResult.disclaimer}} La orientación automática puede equivocarse y no sustituye una revisión profesional.</small>
+      </div>
+      <p class="orientation-disclaimer">No abras equipos conectados a la corriente ni manipules baterías. Ante humo, chispas, calor u olor a quemado, deja de usar el objeto y contacta a un técnico.</p>
       <button class="primary wide" (click)="repairSelectedObject()">Consultar a un técnico</button>
     </section>
   </div>

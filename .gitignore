@@ -77,3 +77,4 @@ Thumbs.db
 
 # Local package cache
 /.npm-cache
+supabase/.temp/

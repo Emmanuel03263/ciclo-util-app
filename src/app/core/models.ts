@@ -9,3 +9,4 @@ export interface TechnicianProfile { id: string; full_name: string; phone: strin
 export interface TechnicianApplication { id: string; user_id: string; applicant_name: string; bio: string; specialties: string[]; service_area: string; phone: string; status: 'pendiente' | 'aprobada' | 'rechazada'; review_note: string | null; created_at: string; }
 export interface AppNotification { id: string; title: string; body: string; read_at: string | null; created_at: string; }
 export interface RepairReview { id: string; request_id: string; reviewer_id: string; technician_id: string; rating: number; comment: string | null; created_at: string; }
+export interface ObjectOrientationResult { summary: string; possible_causes: string[]; safe_steps: string[]; repair_or_reuse: string; confidence: 'baja' | 'moderada'; disclaimer: string; }

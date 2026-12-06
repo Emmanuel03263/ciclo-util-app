@@ -1,0 +1,4 @@
+project_id = "lxlhendwplazjolnlpoy"
+
+[functions.object-orientation]
+verify_jwt = true
