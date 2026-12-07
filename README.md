@@ -1,6 +1,6 @@
 # Ciclo Útil
 
-Aplicación web responsive desarrollada con Ionic + Angular y Supabase. Permite registrar objetos con fotografías, pedir orientación inicial, solicitar reparación, comparar presupuestos, coordinar donaciones y reutilización, y administrar el acceso de técnicos.
+Aplicación web responsive desarrollada con Ionic + Angular y Supabase. Permite registrar objetos con fotografías, recibir recomendaciones iniciales según la descripción, solicitar reparación, comparar presupuestos, coordinar donaciones y reutilización, y administrar el acceso de técnicos.
 
 ## Requisitos
 
@@ -26,10 +26,11 @@ Ejecuta en **Supabase → SQL Editor** las migraciones en orden:
 2. `supabase/migrations/202611160001_photos_and_repair_policies.sql`
 3. `supabase/migrations/202612010001_roles_notifications_reviews.sql`
 4. `supabase/migrations/202612050001_ai_orientation_quota.sql`
+5. `supabase/migrations/202612070001_remove_ai_orientation.sql`
 
 Configura la URL del proyecto y su clave **publishable** en `src/environments/environment.ts`. Nunca pongas `service_role`, claves secretas ni la contraseña de base de datos en Angular o GitHub. En Authentication configura el proveedor Email, confirmación de correo y las URL de redirección local y de producción. Para correos a usuarios externos, configura SMTP propio.
 
-La tercera migración agrega aprobación de técnicos, control de transiciones de reparación, aceptación atómica de presupuestos, notificaciones y métricas de valoración. La cuarta limita a cinco por día las solicitudes de orientación con IA de cada usuario.
+La tercera migración agrega aprobación de técnicos, control de transiciones de reparación, aceptación atómica de presupuestos, notificaciones y métricas de valoración. La cuarta fue parte del análisis con IA que se retiró. La quinta elimina su contador de cuota.
 
 ## Roles
 
@@ -54,18 +55,11 @@ Los tres roles → Notificaciones → Mi perfil → Cerrar sesión
 
 Consulta `docs/GUIA_FUNCIONAL_CICLO_UTIL.md` para pantallas, reglas, estados, configuración de cuentas y alcance pendiente.
 
-## Orientación real con IA (texto + foto)
+## Orientación inicial
 
-El análisis se ejecuta en `supabase/functions/object-orientation`, no desde Angular. La función valida la sesión, confirma que el objeto pertenece al usuario, exige una foto guardada en el bucket del proyecto y aplica un límite de cinco solicitudes por usuario al día. Envía a OpenAI la imagen y una descripción acotada; devuelve resumen, causas posibles, pasos seguros y recomendación de reparación/reutilización. Es orientación automática, no diagnóstico profesional.
+La aplicación muestra sugerencias informativas según palabras de la descripción (por ejemplo, problemas de carga, pantalla, ruido o vibración). El análisis se realiza localmente en la app: no usa IA, no envía la foto a un proveedor externo y no tiene costo por solicitud. La foto se muestra como referencia, pero no se analiza. Las sugerencias no son un diagnóstico profesional.
 
-Para activarla:
-
-1. Ejecuta la cuarta migración en **Supabase → SQL Editor**.
-2. En **Supabase → Edge Functions → Secrets**, agrega `OPENAI_API_KEY` con una clave API propia. Opcionalmente agrega `OPENAI_VISION_MODEL` (por defecto `gpt-4.1-mini`) y `APP_ORIGINS` con los orígenes de la aplicación separados por comas. En desarrollo se permiten por defecto `http://localhost:4200` y `http://127.0.0.1:4200`.
-3. Desde la raíz instala Supabase CLI en este proyecto con `npm install --save-dev supabase`; luego ejecuta `npx supabase login`, `npx supabase link --project-ref lxlhendwplazjolnlpoy` y `npx supabase functions deploy object-orientation`.
-4. Inicia sesión, registra un objeto con foto y descripción, abre **Orientación**, acepta el aviso de envío a OpenAI y pulsa **Analizar con IA**.
-
-La clave API debe guardarse sólo como secreto de la función, nunca en Angular, `environment.ts`, GitHub, chat ni un comando de terminal. ChatGPT y API Platform tienen facturación separada; la cuenta API necesita su propia clave y crédito/facturación. La aplicación invoca la función con la sesión de Supabase del usuario.
+La migración `202612070001_remove_ai_orientation.sql` limpia la tabla y función SQL de cuota creadas para la antigua integración. En el proyecto Supabase del equipo también se retiraron la función remota `object-orientation` y el secreto `OPENAI_API_KEY`.
 
 ## Estructura
 
@@ -74,7 +68,7 @@ src/app/core/                 Modelos, servicio de datos y cliente Supabase
 src/app/home/                 Interfaz responsive y vistas por rol
 src/environments/             Configuración pública de conexión
 supabase/migrations/          Esquema, almacenamiento, RLS y funciones SQL
-supabase/functions/           Lógica segura de orientación con IA
+supabase/functions/           Funciones backend opcionales de Supabase
 docs/                         Guía funcional y alcance
 ```
 

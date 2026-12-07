@@ -20,7 +20,7 @@ Puede:
 
 - Consultar un resumen de sus objetos y actividad.
 - Registrar objetos dañados con foto, nombre, categoría, condición y explicación del problema; editar los datos y eliminar el artículo.
-- Solicitar orientación automática basada en foto y descripción, tras aceptar su envío a OpenAI, y continuar a una solicitud técnica.
+- Consultar recomendaciones iniciales basadas en las palabras de la descripción y continuar a una solicitud técnica.
 - Ver los perfiles técnicos aprobados, sus especialidades, zona de servicio y calificación media.
 - Enviar una solicitud de reparación asociada a uno de sus objetos.
 - Ver y comparar presupuestos, aceptar uno, seguir los estados y calificar una reparación completada.
@@ -64,7 +64,7 @@ La administración no debe compartir su contraseña. El código y las políticas
 | 2 | Crear cuenta | Público | Nombre completo, correo real y contraseña de mínimo 8 caracteres. Supabase envía confirmación de correo cuando está habilitada. El rol inicial siempre es cliente. |
 | 3 | Inicio / panel | Todos | Resumen adaptado al rol. Cliente: conteos y accesos rápidos. Técnico: solicitudes abiertas, trabajos asignados y calificación. Admin: actividad y solicitudes técnicas pendientes. |
 | 4 | Mis objetos | Cliente | Foto JPG/PNG/WebP de hasta 5 MB, nombre, categoría, descripción del daño y condición. Edición de esos datos y opción de cambiar foto. |
-| 5 | Orientación del objeto | Cliente | Modal con consentimiento de transferencia de foto y descripción, análisis IA, causas posibles, pasos seguros, cuota y aviso de que no es diagnóstico profesional. |
+| 5 | Orientación inicial | Cliente | Modal con sugerencias basadas en palabras de la descripción. La foto solo se muestra como referencia; no se analiza ni se envía a un servicio de IA. Advierte que no sustituye una evaluación profesional. |
 | 6 | Técnicos / solicitudes abiertas | Cliente / técnico | Cliente: perfiles aprobados y formulario para elegir objeto y explicar lo que necesita. Técnico: solicitudes con foto/detalles y selección de una para preparar presupuesto. |
 | 7 | Presupuestos | Cliente / técnico | Técnico: monto positivo en RD$ y descripción del servicio. Cliente: compara las propuestas y acepta una. Al aceptar, el técnico elegido queda asignado y las otras ofertas se cierran. |
 | 8 | Reparaciones / trabajos | Cliente / técnico | Cliente: estado y presupuestos, avance y valoración de 1 a 5 al completar. Técnico: sólo sus trabajos aceptados y controles de transición válidos. |
@@ -137,9 +137,9 @@ TODOS LOS ROLES → Notificaciones / Mi perfil / Cerrar sesión
 - Aprobada: se cambia el rol del perfil, aparece en el directorio público controlado y se habilitan funciones técnicas.
 - Rechazada: la persona recibe una notificación y puede corregir los datos y reenviar la solicitud.
 
-## 6. Orientación automática con IA
+## 6. Orientación inicial sin IA
 
-En la vista de un objeto registrado, la persona puede solicitar una orientación después de aceptar que su fotografía y descripción se envíen al proveedor OpenAI. La función Edge valida la sesión Supabase y la propiedad del objeto; la clave API permanece en secretos de servidor. El modelo devuelve causas posibles, sugerencias seguras y una recomendación de reparación o reutilización. No es diagnóstico certificado ni garantiza que el artículo sea seguro. Hay un límite de cinco solicitudes por cuenta al día. El servicio requiere ejecutar la migración `202612050001_ai_orientation_quota.sql`, configurar `OPENAI_API_KEY` y desplegar la función; los pasos completos están en el README.
+La pantalla genera sugerencias locales al comparar palabras de la descripción del objeto con patrones comunes (carga o encendido, daño de pantalla, ruido o vibración). No inspecciona la foto ni envía información a terceros. Es una guía general, no un diagnóstico. Si la descripción no coincide con un patrón, recomienda revisión técnica.
 
 ## 7. Datos y servicios
 
@@ -154,7 +154,6 @@ En la vista de un objeto registrado, la persona puede solicitar una orientación
 | `donation_requests` | Publicación, persona interesada, respuesta y entrega. |
 | `reviews` | Solicitud completada, calificación de 1 a 5 y comentario opcional. |
 | `notifications` | Aviso por cuenta, fecha de lectura y fecha de creación. |
-| `ai_orientation_daily_usage` | Cuota diaria de análisis por usuario, controlada exclusivamente por función SQL. |
 | Supabase Storage | Fotografías JPG/PNG/WebP, límite de 5 MB por archivo. |
 
 La app usa autenticación Supabase con correo y contraseña. PostgreSQL aplica RLS para limitar registros. La clave publishable puede estar en el cliente siempre que RLS esté activado; claves `service_role` o secretas no se exponen.
@@ -168,11 +167,11 @@ La app usa autenticación Supabase con correo y contraseña. PostgreSQL aplica R
 - Aceptar presupuesto, actualizar estado de reparación y leer notificaciones propias se hace por RPC con autorización del servidor.
 - RLS controla el acceso aun cuando alguien evite la interfaz y llame a la API directamente.
 - La confirmación de correo y recuperación dependen de la configuración Auth/SMTP del proyecto Supabase.
-- La clave de OpenAI se mantiene como secreto de la Edge Function; nunca se distribuye al navegador.
+- La antigua integración de OpenAI se retiró de la interfaz. El backend remoto se limpia con la migración y comandos del README.
 
 ## 9. Instalación y puesta en marcha
 
-1. En Supabase, ejecutar en SQL Editor las cuatro migraciones enumeradas en el `README.md`, en orden.
+1. En un proyecto nuevo, ejecutar en SQL Editor las cinco migraciones enumeradas en el `README.md`, en orden. Si ya ejecutaste la cuarta, ejecuta ahora solo la quinta migración de limpieza.
 2. Confirmar que el bucket `ciclo-util-images` existe y que las políticas de Storage quedaron creadas.
 3. Verificar `supabaseUrl` y `supabaseAnonKey`/publishable key en `src/environments/environment.ts`; no publicar una clave secreta.
 4. En **Authentication → URL Configuration**, autorizar `http://localhost:4200` y el dominio final.
@@ -189,16 +188,16 @@ where id = 'UUID-DE-LA-CUENTA-ADMIN';
 8. Crear una cuenta de cliente; registrar objeto, pedir reparación y publicar donación.
 9. Con otra cuenta, enviar solicitud como técnico desde Mi perfil. Con la cuenta admin, aprobarla.
 10. Iniciar como técnico, enviar presupuesto; volver al cliente para aceptarlo y probar los estados, avisos, entrega y valoración.
-11. Para orientación IA, guarda `OPENAI_API_KEY` en Edge Functions → Secrets y despliega `object-orientation` con Supabase CLI, como explica el README. La función también valida el límite de cinco análisis diarios.
+11. Confirma que **Orientación inicial** muestra recomendaciones según la descripción y no presenta botones ni avisos de análisis con IA.
 
 ## 10. Requisitos cubiertos y alcance que falta
 
-El código cubre los flujos académicos esenciales: autenticación real, roles diferenciados, objetos con fotos, solicitud y cotización de reparación, seguimiento, donaciones con imagen y solicitud, aprobación profesional, notificaciones, valoraciones, administración básica y orientación con IA. La disponibilidad en el proyecto Supabase depende de ejecutar las migraciones, configurar el secreto API y desplegar la función.
+El código cubre los flujos académicos esenciales: autenticación real, roles diferenciados, objetos con fotos, solicitud y cotización de reparación, seguimiento, donaciones con imagen y solicitud, aprobación profesional, notificaciones, valoraciones, administración básica y orientación inicial basada en la descripción.
 
 Para declarar el 100% o presentarlo como producto de empresa todavía hace falta:
 
-1. **Activación de la IA:** ejecutar la cuarta migración, configurar `OPENAI_API_KEY` como secreto y desplegar `object-orientation`. La compilación local no despliega Edge Functions.
-2. **Verificación final de producción:** confirmar correo saliente, orígenes de producción, cuota/costos de API, políticas/funciones con cliente, técnico y administrador. La compilación Angular no verifica servicios remotos.
+1. **Limpieza de IA en Supabase:** completada. La función remota y el secreto `OPENAI_API_KEY` se retiraron y la migración de limpieza se aplicó. La app no necesita la integración para mostrar sugerencias de texto.
+2. **Verificación final de producción:** confirmar correo saliente, orígenes de producción y políticas/funciones con cliente, técnico y administrador. La compilación Angular no verifica servicios remotos.
 3. **Pruebas funcionales y de seguridad:** validar registro/verificación/restablecimiento, RLS, carga de fotos, ofertas concurrentes, cambios de estado, donaciones, móvil y accesibilidad. No se deben cargar contraseñas reales en evidencias.
 4. **Correo de producción:** SMTP con dominio, plantillas de confirmación, recuperación y configuración del sitio.
 5. **Despliegue y app nativa:** dominio HTTPS, variables por ambiente, configuración de producción y validación Android/iOS con Capacitor si el profesor pide instalable móvil.

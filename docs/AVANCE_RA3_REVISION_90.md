@@ -30,7 +30,7 @@ El repositorio contiene los flujos base por rol, las migraciones SQL, la guía f
 | Panel administrativo | Implementado en código | Métricas, revisión de solicitudes técnicas y supervisión de reparaciones. |
 | Protección de información | Preparado en migraciones | RLS y funciones SQL limitan acceso por rol y por participación. Requiere aplicación y verificación remota. |
 | Fotografías | Implementado en código | Supabase Storage, JPG/PNG/WebP, máximo 5 MB. Requiere confirmar el bucket/políticas en el proyecto activo. |
-| Orientación con inteligencia artificial | Parcial | La orientación actual usa reglas de texto; no analiza la imagen y no llama a un modelo de IA. |
+| Orientación inicial | Implementada | Muestra recomendaciones informativas a partir de la descripción; no analiza la imagen ni ofrece un diagnóstico profesional. |
 | Pruebas con tres cuentas reales | Pendiente | Deben registrarse/confirmarse y usarse cliente, técnico aprobado y administrador en el Supabase del equipo. |
 | Despliegue público / app nativa | Pendiente | El avance corre en `localhost`; todavía no hay dominio publicado ni paquete Android/iOS validado. |
 
@@ -103,7 +103,7 @@ Pegar debajo de cada título una captura de la aplicación ejecutada. Si una fun
 
 ### Evidencia 3 — Orientación inicial
 
-**Captura:** insertar aquí la orientación abierta. Aclarar que es heurística por texto, no IA.
+**Captura:** insertar aquí la orientación abierta. Aclarar que las recomendaciones se basan en el texto y no son un diagnóstico profesional.
 
 ### Evidencia 4 — Solicitud de reparación y presupuesto
 

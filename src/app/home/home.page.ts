@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonContent } from '@ionic/angular';
 import { CicloDataService } from '../core/ciclo-data.service';
-import { Donation, ObjectOrientationResult, RepairQuote, RepairRequest, ReusableObject } from '../core/models';
+import { Donation, RepairQuote, RepairRequest, ReusableObject } from '../core/models';
 
 type Section = 'inicio' | 'objetos' | 'tecnicos' | 'reparaciones' | 'donaciones' | 'perfil' | 'admin' | 'notificaciones';
 @Component({ selector: 'app-home', templateUrl: './home.page.html', styleUrls: ['./home.page.scss'], imports: [CommonModule, FormsModule, IonContent] })
@@ -26,10 +26,7 @@ export class HomePage implements OnInit {
   quoteRequestId = ''; quoteAmount = ''; quoteMessage = '';
   selectedObject: ReusableObject | null = null;
   selectedDonation: Donation | null = null;
-  orientationResult: ObjectOrientationResult | null = null;
-  aiConsent = false;
-  aiBusy = false;
-  aiError = '';
+  orientationText = '';
   technicianBio = ''; technicianSpecialties: string[] = []; technicianArea = ''; technicianPhone = '';
   reviewRequestId = ''; reviewRating = 5; reviewComment = '';
   readonly specialtyOptions = ['Computadoras', 'Celulares', 'Electrodomésticos', 'Muebles', 'Refrigeración', 'Electricidad', 'Otros'];
@@ -120,16 +117,21 @@ export class HomePage implements OnInit {
   async submitReview(item: RepairRequest): Promise<void> { try { if (!item.technician_id) throw new Error('Esta reparación no tiene técnico asignado.'); await this.data.submitReview(item.id, item.technician_id, this.reviewRating, this.reviewComment); this.reviewRequestId = ''; this.reviewComment = ''; this.notice = 'Gracias. Tu valoración quedó registrada.'; } catch (e) { this.fail(e); } finally { this.cdr.markForCheck(); } }
   async markNotificationRead(id: string): Promise<void> { try { await this.data.markNotificationRead(id); } catch (e) { this.fail(e); } }
   hasReviewed(id: string): boolean { return this.data.reviews.some(r => r.request_id === id && r.reviewer_id === this.data.user?.id); }
-  orient(item: ReusableObject): void { this.selectedObject = item; this.orientationResult = null; this.aiConsent = false; this.aiBusy = false; this.aiError = ''; this.notice = ''; this.cdr.markForCheck(); }
-  async analyzeSelectedObject(): Promise<void> {
-    if (!this.selectedObject) return;
-    if (!this.aiConsent) { this.aiError = 'Confirma primero que quieres enviar la foto y la descripción al servicio de IA.'; return; }
-    this.aiBusy = true; this.aiError = ''; this.orientationResult = null;
-    try { this.orientationResult = await this.data.analyzeObjectWithAi(this.selectedObject.id); }
-    catch (e) { this.aiError = e instanceof Error ? e.message : 'No se pudo analizar el objeto.'; }
-    finally { this.aiBusy = false; this.cdr.markForCheck(); }
+  orient(item: ReusableObject): void {
+    this.selectedObject = item;
+    const text = `${item.name} ${item.category} ${item.description}`.toLowerCase();
+    if (/bater[ií]a|carga|no prende|no quiere prender|no enciende|no arranca|apag|no funciona/.test(text)) {
+      this.orientationText = 'Por la descripción, podría tratarse de un problema de alimentación, cargador o batería. Evita abrir el equipo. Si se calienta, huele a quemado o tiene cables dañados, deja de usarlo y contacta a un técnico.';
+    } else if (/pantalla|vidrio|display|golpe/.test(text)) {
+      this.orientationText = 'La descripción menciona pantalla o golpe; podría haber daño en la pantalla, carcasa o conexiones internas. Evita presionarlo y pide una revisión y presupuesto antes de repararlo.';
+    } else if (/ruido|vibra|motor|lavadora/.test(text)) {
+      this.orientationText = 'El ruido o la vibración podrían deberse a una obstrucción, desgaste o una pieza suelta. Desconecta el equipo antes de moverlo y solicita una revisión técnica.';
+    } else {
+      this.orientationText = 'La descripción por sí sola no permite identificar la causa. Anota cuándo ocurre el problema, evita desmontar el objeto y solicita una revisión de un técnico.';
+    }
+    this.notice = ''; this.cdr.markForCheck();
   }
-  closeOrientation(): void { this.selectedObject = null; this.orientationResult = null; this.aiConsent = false; this.aiError = ''; this.cdr.markForCheck(); }
+  closeOrientation(): void { this.selectedObject = null; this.orientationText = ''; this.cdr.markForCheck(); }
   repairSelectedObject(): void {
     if (!this.selectedObject) return;
     this.repairObjectId = this.selectedObject.id;

@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { AppNotification, AppUser, Donation, DonationRequest, ObjectOrientationResult, RepairQuote, RepairRequest, RepairReview, ReusableObject, TechnicianApplication, TechnicianProfile, UserRole } from './models';
+import { AppNotification, AppUser, Donation, DonationRequest, RepairQuote, RepairRequest, RepairReview, ReusableObject, TechnicianApplication, TechnicianProfile, UserRole } from './models';
 import { supabase, supabaseConfigured } from './supabase.client';
 
 @Injectable({ providedIn: 'root' })
@@ -249,24 +249,6 @@ export class CicloDataService {
     const { error } = await supabase.rpc('mark_notification_read', { p_notification_id: id });
     if (error) throw error;
     await this.refresh();
-  }
-
-  async analyzeObjectWithAi(objectId: string): Promise<ObjectOrientationResult> {
-    if (!supabase || !this.user) throw new Error('Inicia sesión para analizar un objeto.');
-    const { data, error } = await supabase.functions.invoke<ObjectOrientationResult>('object-orientation', { body: { object_id: objectId } });
-    if (error) {
-      let message = error.message || 'No se pudo ejecutar la orientación IA.';
-      const context = (error as Error & { context?: unknown }).context;
-      if (context instanceof Response) {
-        try {
-          const payload = await context.clone().json();
-          if (typeof payload?.error === 'string') message = payload.error;
-        } catch { /* conserva el mensaje general de Functions */ }
-      }
-      throw new Error(message);
-    }
-    if (!data || !Array.isArray(data.possible_causes) || !Array.isArray(data.safe_steps)) throw new Error('El servicio de orientación devolvió una respuesta incompleta.');
-    return data;
   }
 
   hasRequestedDonation(id: string): boolean { return !!this.user && this.donationRequests.some(r => r.donation_id === id && r.requester_id === this.user?.id); }
