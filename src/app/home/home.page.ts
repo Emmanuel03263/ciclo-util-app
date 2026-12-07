@@ -16,21 +16,24 @@ export class HomePage implements OnInit {
   notice = '';
   error = '';
   formName = ''; formEmail = ''; formPassword = '';
-  objectName = ''; objectCategory = ''; objectDescription = ''; objectCondition = 'Dañado';
+  objectName = ''; objectCategory = ''; objectOtherCategory = ''; objectDescription = ''; objectCondition = 'Dañado'; objectOtherCondition = '';
   editingObjectId: string | null = null;
   objectPhoto: File | null = null; objectPhotoPreview = '';
   repairObjectId = ''; repairDetails = '';
-  donationTitle = ''; donationCategory = ''; donationDescription = ''; donationCondition = 'Usado, funciona';
+  donationTitle = ''; donationCategory = ''; donationOtherCategory = ''; donationDescription = ''; donationCondition = 'Usado, funciona'; donationOtherCondition = '';
   editingDonationId: string | null = null;
   donationPhoto: File | null = null; donationPhotoPreview = '';
   quoteRequestId = ''; quoteAmount = ''; quoteMessage = '';
   selectedObject: ReusableObject | null = null;
   selectedDonation: Donation | null = null;
   orientationText = '';
-  technicianBio = ''; technicianSpecialties: string[] = []; technicianArea = ''; technicianPhone = '';
+  technicianBio = ''; technicianSpecialties: string[] = []; technicianOtherSpecialty = ''; technicianArea = ''; technicianPhone = '';
   reviewRequestId = ''; reviewRating = 5; reviewComment = '';
-  readonly specialtyOptions = ['Computadoras', 'Celulares', 'Electrodomésticos', 'Muebles', 'Refrigeración', 'Electricidad', 'Otros'];
+  readonly specialtyOptions = ['Computadoras', 'Celulares', 'Tablets', 'Electrodomésticos', 'Muebles', 'Refrigeración', 'Electricidad', 'Otro'];
   readonly categories = ['Computadora', 'Celular', 'Electrodoméstico', 'Mueble', 'Ropa', 'Otro'];
+  readonly objectConditionOptions = ['Dañado', 'No enciende', 'Funciona parcialmente', 'Usado, funciona', 'Otro'];
+  readonly donationConditionOptions = ['Usado, funciona', 'Necesita reparación', 'Para piezas', 'Para reciclar', 'Otro'];
+  get isOtherSpecialtySelected(): boolean { return this.technicianSpecialties.includes('Otro'); }
   get todayLabel(): string { return new Intl.DateTimeFormat('es-DO', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase(); }
   constructor(public data: CicloDataService, private cdr: ChangeDetectorRef) {}
   async ngOnInit(): Promise<void> { try { await this.data.restoreSession(); } catch (e) { this.fail(e); } }
@@ -69,10 +72,14 @@ export class HomePage implements OnInit {
   async logout(): Promise<void> { try { await this.data.logout(); this.notice = 'Sesión cerrada.'; this.section = 'inicio'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async saveObject(): Promise<void> {
     this.busy = true; this.error = '';
-    try { if (!this.objectName.trim() || !this.objectCategory || !this.objectDescription.trim() || (!this.editingObjectId && !this.objectPhoto)) throw new Error('Completa los campos y agrega una foto del objeto.');
-      const input = { name: this.objectName.trim(), category: this.objectCategory, description: this.objectDescription.trim(), condition: this.objectCondition, imageFile: this.objectPhoto };
+    try {
+      if (!this.objectName.trim() || !this.objectCategory || (this.objectCategory === 'Otro' && !this.objectOtherCategory.trim()) || !this.objectDescription.trim() || (!this.editingObjectId && !this.objectPhoto)) throw new Error('Completa los campos y agrega una foto del objeto. Si elegiste “Otro”, escribe cuál.');
+      if (this.objectCondition === 'Otro' && !this.objectOtherCondition.trim()) throw new Error('Especifica el otro estado del objeto.');
+      const category = this.objectCategory === 'Otro' ? this.objectOtherCategory.trim() : this.objectCategory;
+      const condition = this.objectCondition === 'Otro' ? this.objectOtherCondition.trim() : this.objectCondition;
+      const input = { name: this.objectName.trim(), category, description: this.objectDescription.trim(), condition, imageFile: this.objectPhoto };
       if (this.editingObjectId) await this.data.updateObject(this.editingObjectId, input); else await this.data.addObject(input as typeof input & { imageFile: File });
-      this.objectName = this.objectCategory = this.objectDescription = ''; this.objectCondition = 'Dañado'; this.editingObjectId = null; this.clearObjectPhoto(); this.notice = 'Objeto guardado correctamente.'; this.go('objetos');
+      this.objectName = this.objectCategory = this.objectOtherCategory = this.objectDescription = ''; this.objectCondition = 'Dañado'; this.objectOtherCondition = ''; this.editingObjectId = null; this.clearObjectPhoto(); this.notice = 'Objeto guardado correctamente.'; this.go('objetos');
       this.cdr.markForCheck();
     } catch (e) { this.fail(e); } finally { this.busy = false; this.cdr.markForCheck(); }
   }
@@ -88,14 +95,34 @@ export class HomePage implements OnInit {
     this.cdr.markForCheck();
   }
   private clearObjectPhoto(): void { if (this.objectPhotoPreview) URL.revokeObjectURL(this.objectPhotoPreview); this.objectPhoto = null; this.objectPhotoPreview = ''; }
-  editObject(item: ReusableObject): void { this.editingObjectId = item.id; this.objectName = item.name; this.objectCategory = item.category; this.objectDescription = item.description; this.objectCondition = item.condition; this.clearObjectPhoto(); this.objectPhotoPreview = item.image_url || ''; window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  cancelObjectEdit(): void { this.editingObjectId = null; this.objectName = this.objectCategory = this.objectDescription = ''; this.objectCondition = 'Dañado'; this.clearObjectPhoto(); }
+  editObject(item: ReusableObject): void {
+    this.editingObjectId = item.id; this.objectName = item.name;
+    const knownCategory = this.categories.includes(item.category); this.objectCategory = knownCategory ? item.category : 'Otro'; this.objectOtherCategory = knownCategory ? '' : item.category;
+    this.objectDescription = item.description;
+    const knownCondition = this.objectConditionOptions.includes(item.condition); this.objectCondition = knownCondition ? item.condition : 'Otro'; this.objectOtherCondition = knownCondition ? '' : item.condition;
+    this.clearObjectPhoto(); this.objectPhotoPreview = item.image_url || ''; window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  cancelObjectEdit(): void { this.editingObjectId = null; this.objectName = this.objectCategory = this.objectOtherCategory = this.objectDescription = ''; this.objectCondition = 'Dañado'; this.objectOtherCondition = ''; this.clearObjectPhoto(); }
   private clearDonationPhoto(): void { if (this.donationPhotoPreview) URL.revokeObjectURL(this.donationPhotoPreview); this.donationPhoto = null; this.donationPhotoPreview = ''; }
   async removeObject(item: ReusableObject): Promise<void> { try { await this.data.deleteObject(item.id); this.notice = 'Objeto eliminado.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async createRepair(): Promise<void> { this.busy = true; this.error = ''; try { if (!this.repairObjectId || !this.repairDetails.trim()) throw new Error('Selecciona el objeto y describe lo que necesitas.'); await this.data.createRepair(this.repairObjectId, this.repairDetails.trim()); this.repairDetails = ''; this.notice = 'Solicitud enviada a técnicos.'; this.go('reparaciones'); this.cdr.markForCheck(); } catch (e) { this.fail(e); } finally { this.busy = false; this.cdr.markForCheck(); } }
-  async saveDonation(): Promise<void> { this.busy = true; this.error = ''; try { if (!this.donationTitle.trim() || !this.donationCategory || !this.donationDescription.trim() || (!this.editingDonationId && !this.donationPhoto)) throw new Error('Completa los campos y agrega una foto del objeto.'); const input = { title: this.donationTitle.trim(), category: this.donationCategory, description: this.donationDescription.trim(), condition: this.donationCondition, imageFile: this.donationPhoto }; if (this.editingDonationId) await this.data.updateDonation(this.editingDonationId, input); else await this.data.addDonation(input as typeof input & { imageFile: File }); this.notice = this.editingDonationId ? 'Publicación actualizada.' : 'Donación y foto publicadas.'; this.editingDonationId = null; this.donationTitle = this.donationCategory = this.donationDescription = ''; this.clearDonationPhoto(); this.go('donaciones'); this.cdr.markForCheck(); } catch (e) { this.fail(e); } finally { this.busy = false; this.cdr.markForCheck(); } }
-  editDonation(item: Donation): void { this.editingDonationId = item.id; this.donationTitle = item.title; this.donationCategory = item.category; this.donationDescription = item.description; this.donationCondition = item.condition; this.clearDonationPhoto(); this.donationPhotoPreview = item.image_url || ''; window.scrollTo({ top: 0, behavior: 'smooth' }); }
-  cancelDonationEdit(): void { this.editingDonationId = null; this.donationTitle = this.donationCategory = this.donationDescription = ''; this.donationCondition = 'Usado, funciona'; this.clearDonationPhoto(); }
+  async saveDonation(): Promise<void> { this.busy = true; this.error = ''; try {
+    if (!this.donationTitle.trim() || !this.donationCategory || (this.donationCategory === 'Otro' && !this.donationOtherCategory.trim()) || !this.donationDescription.trim() || (!this.editingDonationId && !this.donationPhoto)) throw new Error('Completa los campos y agrega una foto. Si elegiste “Otro”, escribe cuál.');
+    if (this.donationCondition === 'Otro' && !this.donationOtherCondition.trim()) throw new Error('Especifica la otra condición del objeto.');
+    const category = this.donationCategory === 'Otro' ? this.donationOtherCategory.trim() : this.donationCategory;
+    const condition = this.donationCondition === 'Otro' ? this.donationOtherCondition.trim() : this.donationCondition;
+    const input = { title: this.donationTitle.trim(), category, description: this.donationDescription.trim(), condition, imageFile: this.donationPhoto };
+    if (this.editingDonationId) await this.data.updateDonation(this.editingDonationId, input); else await this.data.addDonation(input as typeof input & { imageFile: File });
+    this.notice = this.editingDonationId ? 'Publicación actualizada.' : 'Donación y foto publicadas.'; this.editingDonationId = null; this.donationTitle = this.donationCategory = this.donationOtherCategory = this.donationDescription = ''; this.donationCondition = 'Usado, funciona'; this.donationOtherCondition = ''; this.clearDonationPhoto(); this.go('donaciones'); this.cdr.markForCheck();
+  } catch (e) { this.fail(e); } finally { this.busy = false; this.cdr.markForCheck(); } }
+  editDonation(item: Donation): void {
+    this.editingDonationId = item.id; this.donationTitle = item.title;
+    const knownCategory = this.categories.includes(item.category); this.donationCategory = knownCategory ? item.category : 'Otro'; this.donationOtherCategory = knownCategory ? '' : item.category;
+    this.donationDescription = item.description;
+    const knownCondition = this.donationConditionOptions.includes(item.condition); this.donationCondition = knownCondition ? item.condition : 'Otro'; this.donationOtherCondition = knownCondition ? '' : item.condition;
+    this.clearDonationPhoto(); this.donationPhotoPreview = item.image_url || ''; window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  cancelDonationEdit(): void { this.editingDonationId = null; this.donationTitle = this.donationCategory = this.donationOtherCategory = this.donationDescription = ''; this.donationCondition = 'Usado, funciona'; this.donationOtherCondition = ''; this.clearDonationPhoto(); }
   async removeDonation(item: Donation): Promise<void> { try { await this.data.deleteDonation(item.id); this.notice = 'Publicación eliminada.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async requestDonation(item: Donation): Promise<void> { try { await this.data.requestDonation(item.id); this.notice = 'Solicitud enviada al propietario.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async updateDonationRequest(id: string, status: 'aceptada' | 'rechazada' | 'entregada'): Promise<void> { try { await this.data.setDonationRequestStatus(id, status); this.notice = status === 'aceptada' ? 'Solicitud de donación aceptada.' : status === 'entregada' ? 'Entrega confirmada.' : 'Solicitud de donación rechazada.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
@@ -107,10 +134,12 @@ export class HomePage implements OnInit {
   async submitQuote(): Promise<void> { try { const amount = Number(this.quoteAmount); if (!this.quoteRequestId || !Number.isFinite(amount) || amount <= 0 || !this.quoteMessage.trim()) throw new Error('Indica un precio mayor que cero y los detalles del presupuesto.'); await this.data.addQuote(this.quoteRequestId, amount, this.quoteMessage.trim()); this.notice = 'Presupuesto enviado.'; this.quoteRequestId = ''; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async applyAsTechnician(): Promise<void> {
     try {
-      if (this.technicianBio.trim().length < 10 || this.technicianSpecialties.length === 0 || this.technicianArea.trim().length < 2 || this.technicianPhone.trim().length < 7) throw new Error('Completa una experiencia de al menos 10 caracteres, una especialidad, zona de servicio y teléfono válido.');
-      await this.data.applyAsTechnician({ bio: this.technicianBio, specialties: this.technicianSpecialties, serviceArea: this.technicianArea, phone: this.technicianPhone });
+      if (this.technicianBio.trim().length < 10 || this.technicianSpecialties.length === 0 || (this.isOtherSpecialtySelected && this.technicianOtherSpecialty.trim().length < 2) || this.technicianArea.trim().length < 2 || this.technicianPhone.trim().length < 7) throw new Error('Completa experiencia, especialidad, zona y teléfono. Si elegiste “Otro”, escribe tu especialidad.');
+      const specialties = this.technicianSpecialties.filter(specialty => specialty !== 'Otro');
+      if (this.isOtherSpecialtySelected) specialties.push(this.technicianOtherSpecialty.trim());
+      await this.data.applyAsTechnician({ bio: this.technicianBio, specialties, serviceArea: this.technicianArea, phone: this.technicianPhone });
       this.notice = 'Solicitud enviada. La administración revisará tu perfil antes de activar el panel técnico.';
-      this.technicianBio = this.technicianArea = this.technicianPhone = ''; this.technicianSpecialties = [];
+      this.technicianBio = this.technicianOtherSpecialty = this.technicianArea = this.technicianPhone = ''; this.technicianSpecialties = [];
     } catch (e) { this.fail(e); } finally { this.cdr.markForCheck(); }
   }
   async reviewApplication(id: string, approve: boolean): Promise<void> { try { await this.data.reviewTechnicianApplication(id, approve); this.notice = approve ? 'Técnico aprobado y perfil habilitado.' : 'Solicitud rechazada; el solicitante recibirá una notificación.'; } catch (e) { this.fail(e); } finally { this.cdr.markForCheck(); } }
