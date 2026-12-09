@@ -1,13 +1,13 @@
-import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { IonContent } from '@ionic/angular';
 import { CicloDataService } from '../core/ciclo-data.service';
-import { Donation, RepairQuote, RepairRequest, ReusableObject } from '../core/models';
+import { ChatConversation, Donation, RepairQuote, RepairRequest, ReusableObject, TechnicianProfile } from '../core/models';
 
-type Section = 'inicio' | 'objetos' | 'tecnicos' | 'reparaciones' | 'donaciones' | 'perfil' | 'admin' | 'notificaciones';
+type Section = 'inicio' | 'objetos' | 'tecnicos' | 'reparaciones' | 'donaciones' | 'perfil' | 'admin' | 'notificaciones' | 'chat';
 @Component({ selector: 'app-home', templateUrl: './home.page.html', styleUrls: ['./home.page.scss'], imports: [CommonModule, FormsModule, IonContent] })
-export class HomePage implements OnInit {
+export class HomePage implements OnInit, OnDestroy {
   section: Section = 'inicio';
   authMode: 'login' | 'register' = 'login';
   showAuth = false;
@@ -29,6 +29,11 @@ export class HomePage implements OnInit {
   orientationText = '';
   technicianBio = ''; technicianSpecialties: string[] = []; technicianOtherSpecialty = ''; technicianArea = ''; technicianPhone = '';
   reviewRequestId = ''; reviewRating = 5; reviewComment = '';
+  activeChatConversationId: string | null = null;
+  chatDraft = '';
+  chatLoading = false;
+  chatSending = false;
+  private stopChatSubscription: (() => void) | null = null;
   readonly specialtyOptions = ['Computadoras', 'Celulares', 'Tablets', 'Electrodomésticos', 'Muebles', 'Refrigeración', 'Electricidad', 'Otro'];
   readonly categories = ['Computadora', 'Celular', 'Electrodoméstico', 'Mueble', 'Ropa', 'Otro'];
   readonly objectConditionOptions = ['Dañado', 'No enciende', 'Funciona parcialmente', 'Usado, funciona', 'Otro'];
@@ -37,7 +42,8 @@ export class HomePage implements OnInit {
   get todayLabel(): string { return new Intl.DateTimeFormat('es-DO', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase(); }
   constructor(public data: CicloDataService, private cdr: ChangeDetectorRef) {}
   async ngOnInit(): Promise<void> { try { await this.data.restoreSession(); } catch (e) { this.fail(e); } }
-  go(section: Section): void { this.section = section; this.notice = ''; this.error = ''; }
+  go(section: Section): void { if (section !== 'chat') this.closeChatSubscription(); this.section = section; this.notice = ''; this.error = ''; }
+  ngOnDestroy(): void { this.closeChatSubscription(); }
   openAuth(mode: 'login' | 'register'): void { this.authMode = mode; this.showAuth = true; this.error = ''; }
   async submitAuth(): Promise<void> {
     this.busy = true; this.error = ''; this.showResendConfirmation = false;
@@ -69,7 +75,7 @@ export class HomePage implements OnInit {
     } catch (e) { this.fail(e); } finally { this.busy = false; this.cdr.markForCheck(); }
   }
   async resetPassword(): Promise<void> { try { if (!this.formEmail) throw new Error('Escribe tu correo primero.'); await this.data.resetPassword(this.formEmail); this.notice = 'Enviamos el enlace de recuperación a tu correo.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
-  async logout(): Promise<void> { try { await this.data.logout(); this.notice = 'Sesión cerrada.'; this.section = 'inicio'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
+  async logout(): Promise<void> { try { this.closeChatSubscription(); await this.data.logout(); this.notice = 'Sesión cerrada.'; this.section = 'inicio'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async saveObject(): Promise<void> {
     this.busy = true; this.error = '';
     try {
@@ -125,12 +131,17 @@ export class HomePage implements OnInit {
   cancelDonationEdit(): void { this.editingDonationId = null; this.donationTitle = this.donationCategory = this.donationOtherCategory = this.donationDescription = ''; this.donationCondition = 'Usado, funciona'; this.donationOtherCondition = ''; this.clearDonationPhoto(); }
   async removeDonation(item: Donation): Promise<void> { try { await this.data.deleteDonation(item.id); this.notice = 'Publicación eliminada.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async requestDonation(item: Donation): Promise<void> { try { await this.data.requestDonation(item.id); this.notice = 'Solicitud enviada al propietario.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
-  async updateDonationRequest(id: string, status: 'aceptada' | 'rechazada' | 'entregada'): Promise<void> { try { await this.data.setDonationRequestStatus(id, status); this.notice = status === 'aceptada' ? 'Solicitud de donación aceptada.' : status === 'entregada' ? 'Entrega confirmada.' : 'Solicitud de donación rechazada.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
+  async updateDonationRequest(id: string, status: 'aceptada' | 'rechazada' | 'entregada'): Promise<void> { try { await this.data.setDonationRequestStatus(id, status); this.notice = status === 'aceptada' ? 'Solicitud de donación aceptada. Abre el chat para coordinar la entrega.' : status === 'entregada' ? 'Entrega confirmada.' : 'Solicitud de donación rechazada.'; this.cdr.markForCheck(); if (status === 'aceptada') await this.openChatForDonation(id); } catch (e) { this.fail(e); } }
   async setStatus(item: RepairRequest, status: string): Promise<void> { try { await this.data.setRepairStatus(item.id, status); this.notice = 'Estado actualizado.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async acceptQuote(item: RepairQuote): Promise<void> { try { await this.data.acceptQuote(item); this.notice = 'Presupuesto aceptado. La solicitud pasó a aprobada.'; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   quotesFor(requestId: string): RepairQuote[] { return this.data.quotes.filter(q => q.request_id === requestId); }
   donationRequestsFor(donationId: string) { return this.data.donationRequests.filter(request => request.donation_id === donationId); }
-  setQuoteTarget(item: RepairRequest): void { this.quoteRequestId = item.id; this.quoteAmount = ''; this.quoteMessage = ''; }
+  setQuoteTarget(item: RepairRequest): void {
+    this.quoteRequestId = item.id;
+    this.quoteAmount = '';
+    this.quoteMessage = '';
+    requestAnimationFrame(() => document.getElementById('quote-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
   async submitQuote(): Promise<void> { try { const amount = Number(this.quoteAmount); if (!this.quoteRequestId || !Number.isFinite(amount) || amount <= 0 || !this.quoteMessage.trim()) throw new Error('Indica un precio mayor que cero y los detalles del presupuesto.'); await this.data.addQuote(this.quoteRequestId, amount, this.quoteMessage.trim()); this.notice = 'Presupuesto enviado.'; this.quoteRequestId = ''; this.cdr.markForCheck(); } catch (e) { this.fail(e); } }
   async applyAsTechnician(): Promise<void> {
     try {
@@ -145,6 +156,58 @@ export class HomePage implements OnInit {
   async reviewApplication(id: string, approve: boolean): Promise<void> { try { await this.data.reviewTechnicianApplication(id, approve); this.notice = approve ? 'Técnico aprobado y perfil habilitado.' : 'Solicitud rechazada; el solicitante recibirá una notificación.'; } catch (e) { this.fail(e); } finally { this.cdr.markForCheck(); } }
   async submitReview(item: RepairRequest): Promise<void> { try { if (!item.technician_id) throw new Error('Esta reparación no tiene técnico asignado.'); await this.data.submitReview(item.id, item.technician_id, this.reviewRating, this.reviewComment); this.reviewRequestId = ''; this.reviewComment = ''; this.notice = 'Gracias. Tu valoración quedó registrada.'; } catch (e) { this.fail(e); } finally { this.cdr.markForCheck(); } }
   async markNotificationRead(id: string): Promise<void> { try { await this.data.markNotificationRead(id); } catch (e) { this.fail(e); } }
+  async openChatInbox(): Promise<void> {
+    this.section = 'chat'; this.notice = ''; this.error = ''; this.chatLoading = true;
+    try {
+      await this.data.loadChatConversations();
+      const active = this.data.chatConversations.find(item => item.id === this.activeChatConversationId) || this.data.chatConversations[0];
+      if (active) await this.activateChat(active.id);
+      else { this.activeChatConversationId = null; this.data.chatMessages = []; this.closeChatSubscription(); }
+    } catch (e) { this.fail(e); } finally { this.chatLoading = false; this.cdr.markForCheck(); }
+  }
+  async openChatWithTechnician(technician: TechnicianProfile): Promise<void> {
+    this.chatLoading = true; this.error = ''; this.notice = '';
+    try {
+      const conversationId = await this.data.startChatWithTechnician(technician.id);
+      this.section = 'chat';
+      await this.activateChat(conversationId);
+    } catch (e) { this.fail(e); } finally { this.chatLoading = false; this.cdr.markForCheck(); }
+  }
+  async openChatForDonation(donationRequestId: string): Promise<void> {
+    this.chatLoading = true; this.error = ''; this.notice = '';
+    try {
+      const conversationId = await this.data.startDonationConversation(donationRequestId);
+      this.section = 'chat';
+      await this.activateChat(conversationId);
+    } catch (e) { this.fail(e); } finally { this.chatLoading = false; this.cdr.markForCheck(); }
+  }
+  async selectChatConversation(conversation: ChatConversation): Promise<void> {
+    this.chatLoading = true;
+    try { await this.activateChat(conversation.id); } catch (e) { this.fail(e); } finally { this.chatLoading = false; this.cdr.markForCheck(); }
+  }
+  async sendChatMessage(): Promise<void> {
+    const conversationId = this.activeChatConversationId;
+    if (!conversationId || !this.chatDraft.trim()) return;
+    this.chatSending = true;
+    try { await this.data.sendChatMessage(conversationId, this.chatDraft); this.chatDraft = ''; }
+    catch (e) { this.fail(e); } finally { this.chatSending = false; this.cdr.markForCheck(); }
+  }
+  private async activateChat(conversationId: string): Promise<void> {
+    this.closeChatSubscription();
+    this.activeChatConversationId = conversationId;
+    this.chatDraft = '';
+    await this.data.loadChatMessages(conversationId);
+    this.stopChatSubscription = this.data.subscribeToChat(conversationId, () => { void this.refreshActiveChat(conversationId); });
+  }
+  private async refreshActiveChat(conversationId: string): Promise<void> {
+    if (this.activeChatConversationId !== conversationId) return;
+    try { await Promise.all([this.data.loadChatMessages(conversationId), this.data.loadChatConversations(), this.data.refreshNotifications()]); }
+    catch (e) { this.fail(e); }
+    this.cdr.markForCheck();
+  }
+  private closeChatSubscription(): void { this.stopChatSubscription?.(); this.stopChatSubscription = null; }
+  chatPeerName(conversationId: string): string { return this.data.chatConversations.find(item => item.id === conversationId)?.other_name || 'Conversación'; }
+  chatContext(conversationId: string): string { return this.data.chatConversations.find(item => item.id === conversationId)?.context_title || 'Conversación privada'; }
   hasReviewed(id: string): boolean { return this.data.reviews.some(r => r.request_id === id && r.reviewer_id === this.data.user?.id); }
   orient(item: ReusableObject): void {
     this.selectedObject = item;
@@ -187,7 +250,10 @@ export class HomePage implements OnInit {
     } else if (e instanceof TypeError && /fetch|network/i.test(e.message)) {
       this.error = 'No se pudo conectar con Supabase. Revisa tu conexión y la URL del proyecto.';
     } else {
-      this.error = e instanceof Error ? e.message : 'Ocurrió un error. Inténtalo de nuevo.';
+      const message = typeof e === 'object' && e !== null && 'message' in e && typeof e.message === 'string'
+        ? e.message
+        : 'Ocurrió un error. Inténtalo de nuevo.';
+      this.error = e instanceof Error ? e.message : message;
     }
     this.cdr.markForCheck();
   }

@@ -9,3 +9,5 @@ export interface TechnicianProfile { id: string; full_name: string; phone: strin
 export interface TechnicianApplication { id: string; user_id: string; applicant_name: string; bio: string; specialties: string[]; service_area: string; phone: string; status: 'pendiente' | 'aprobada' | 'rechazada'; review_note: string | null; created_at: string; }
 export interface AppNotification { id: string; title: string; body: string; read_at: string | null; created_at: string; }
 export interface RepairReview { id: string; request_id: string; reviewer_id: string; technician_id: string; rating: number; comment: string | null; created_at: string; }
+export interface ChatConversation { id: string; client_id: string; technician_id: string; other_user_id: string; other_name: string; updated_at: string; last_message: string; last_message_at: string | null; conversation_kind?: 'tecnico' | 'donacion'; context_title?: string | null; }
+export interface ChatMessage { id: string; conversation_id: string; sender_id: string; body: string; created_at: string; }

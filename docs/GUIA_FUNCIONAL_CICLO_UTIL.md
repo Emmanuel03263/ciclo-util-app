@@ -22,6 +22,7 @@ Puede:
 - Registrar objetos dañados con foto, nombre, categoría, condición y explicación del problema; editar los datos y eliminar el artículo.
 - Consultar recomendaciones iniciales basadas en las palabras de la descripción y continuar a una solicitud técnica.
 - Ver los perfiles técnicos aprobados, sus especialidades, zona de servicio y calificación media.
+- Iniciar un chat privado con un técnico aprobado desde su tarjeta de perfil, enviar preguntas y revisar las respuestas.
 - Enviar una solicitud de reparación asociada a uno de sus objetos.
 - Ver y comparar presupuestos, aceptar uno, seguir los estados y calificar una reparación completada.
 - Publicar un objeto para compartir, solicitar una publicación ajena y ver la respuesta del propietario.
@@ -38,6 +39,7 @@ Puede:
 - Ver solicitudes abiertas aptas para revisión y la foto/detalles del objeto solicitado.
 - Presentar un presupuesto con precio y descripción del trabajo/piezas.
 - Ver los trabajos que un cliente le asignó al aceptar su presupuesto.
+- Abrir la bandeja de chats, responder mensajes de clientes y recibir notificaciones de mensajes nuevos.
 - Actualizar el flujo de trabajo: `aprobada → en reparación → lista para entrega → completada`.
 - Recibir avisos y aparecer en el directorio con información profesional y calificación agregada.
 
@@ -72,6 +74,8 @@ La administración no debe compartir su contraseña. El código y las políticas
 | 10 | Mi perfil | Todos | Nombre, correo, rol y estado de conexión. Cliente: solicitud para ser técnico, especialidades múltiples, experiencia, teléfono y zona. |
 | 11 | Notificaciones | Todos | Avisos persistentes para presupuesto recibido, cambios de reparación, solicitudes de donación y decisiones administrativas. Permite marcarlos como leídos. |
 | 12 | Administración | Admin | Métricas, revisión de solicitudes para ser técnico y vista de reparaciones recientes. |
+| 13 | Chats | Cliente / técnico | Cliente: inicia conversación desde el perfil de un técnico aprobado. Técnico: abre su bandeja y responde. Mensajes de texto de hasta 2,000 caracteres, sincronizados en tiempo real y visibles únicamente para los participantes. |
+| 14 | Chat de donación | Donante / solicitante | Al aceptar una solicitud se abre una conversación privada para coordinar lugar, fecha y entrega. Ambos pueden reabrirla desde Chats, incluso después de confirmar la entrega. |
 
 Las pantallas están presentadas dentro de una interfaz única que adapta su menú al rol. En móvil utiliza navegación inferior; en escritorio, menú lateral.
 
@@ -90,9 +94,11 @@ Inicio → Mis objetos → Registrar / editar objeto → Ver orientación
                                                              ↓ aceptar uno
                                    Técnico asignado → Estados → Completada → Valorar
 
+Técnicos aprobados → Abrir chat → Preguntas y respuestas privadas
+
 Inicio → Donaciones → Publicar objeto
                     └→ Solicitar publicación ajena → Respuesta del propietario
-                                                    → Entrega confirmada
+                                                    → Aceptada → Chat para coordinar lugar y hora → Entrega confirmada
 
 TÉCNICO
 Mi perfil → Solicitar rol → (espera de revisión)
@@ -100,12 +106,13 @@ Mi perfil → Solicitar rol → (espera de revisión)
 Panel técnico → Solicitudes abiertas → Enviar presupuesto
                                       ← cliente elige presupuesto
 Trabajos asignados → En reparación → Lista para entrega → Completada
+Chats → Seleccionar conversación → Responder al cliente
 
 ADMINISTRADOR
 Inicio → Administración → Revisar solicitud técnica → Aprobar / rechazar
                         └→ Supervisar reparaciones
 
-TODOS LOS ROLES → Notificaciones / Mi perfil / Cerrar sesión
+CLIENTE Y TÉCNICO → Chats / Notificaciones / Mi perfil / Cerrar sesión
 ```
 
 ## 5. Estados principales

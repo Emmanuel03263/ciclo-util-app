@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { AppNotification, AppUser, Donation, DonationRequest, RepairQuote, RepairRequest, RepairReview, ReusableObject, TechnicianApplication, TechnicianProfile, UserRole } from './models';
+import { AppNotification, AppUser, ChatConversation, ChatMessage, Donation, DonationRequest, RepairQuote, RepairRequest, RepairReview, ReusableObject, TechnicianApplication, TechnicianProfile, UserRole } from './models';
 import { supabase, supabaseConfigured } from './supabase.client';
 
 @Injectable({ providedIn: 'root' })
@@ -15,6 +15,8 @@ export class CicloDataService {
   myTechnicianApplication: TechnicianApplication | null = null;
   notifications: AppNotification[] = [];
   reviews: RepairReview[] = [];
+  chatConversations: ChatConversation[] = [];
+  chatMessages: ChatMessage[] = [];
   dataLoadError = '';
   readonly revision = signal(0);
   readonly onlineBackend = supabaseConfigured;
@@ -251,6 +253,67 @@ export class CicloDataService {
     await this.refresh();
   }
 
+  async refreshNotifications(): Promise<void> {
+    if (!supabase || !this.user) return;
+    const { data, error } = await supabase.from('notifications').select('id,title,body,read_at,created_at')
+      .order('created_at', { ascending: false }).limit(30);
+    if (error) throw error;
+    this.notifications = (data || []) as AppNotification[];
+    this.notifyView();
+  }
+
+  async loadChatConversations(): Promise<void> {
+    if (!supabase || !this.user) throw new Error('Inicia sesión y conecta Supabase para abrir el chat.');
+    const { data, error } = await supabase.rpc('list_my_conversations');
+    if (error) throw error;
+    this.chatConversations = (data || []) as ChatConversation[];
+    this.notifyView();
+  }
+
+  async startChatWithTechnician(technicianId: string): Promise<string> {
+    if (!supabase || !this.user || this.user.role !== 'client') throw new Error('Solo un cliente puede iniciar un chat con un técnico.');
+    const { data, error } = await supabase.rpc('start_technician_conversation', { p_technician_id: technicianId });
+    if (error) throw error;
+    if (!data) throw new Error('No se pudo abrir la conversación.');
+    await this.loadChatConversations();
+    return data as string;
+  }
+
+  async startDonationConversation(donationRequestId: string): Promise<string> {
+    if (!supabase || !this.user || this.user.role !== 'client') throw new Error('Inicia sesión como usuario para coordinar una donación.');
+    const { data, error } = await supabase.rpc('start_donation_conversation', { p_donation_request_id: donationRequestId });
+    if (error) throw error;
+    if (!data) throw new Error('No se pudo abrir el chat de la donación.');
+    await this.loadChatConversations();
+    return data as string;
+  }
+
+  async loadChatMessages(conversationId: string): Promise<void> {
+    if (!supabase || !this.user) throw new Error('Inicia sesión y conecta Supabase para ver los mensajes.');
+    const { data, error } = await supabase.from('conversation_messages').select('id,conversation_id,sender_id,body,created_at')
+      .eq('conversation_id', conversationId).order('created_at', { ascending: true });
+    if (error) throw error;
+    this.chatMessages = (data || []) as ChatMessage[];
+    this.notifyView();
+  }
+
+  async sendChatMessage(conversationId: string, body: string): Promise<void> {
+    if (!supabase || !this.user) throw new Error('Inicia sesión y conecta Supabase para enviar mensajes.');
+    const message = body.trim();
+    if (!message || message.length > 2000) throw new Error('Escribe un mensaje de 1 a 2,000 caracteres.');
+    const { error } = await supabase.from('conversation_messages').insert({ conversation_id: conversationId, sender_id: this.user.id, body: message });
+    if (error) throw error;
+    await Promise.all([this.loadChatMessages(conversationId), this.loadChatConversations(), this.refreshNotifications()]);
+  }
+
+  subscribeToChat(conversationId: string, onNewMessage: () => void): () => void {
+    if (!supabase) return () => undefined;
+    const channel = supabase.channel(`chat:${conversationId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversation_messages', filter: `conversation_id=eq.${conversationId}` }, () => onNewMessage())
+      .subscribe();
+    return () => { void supabase?.removeChannel(channel); };
+  }
+
   hasRequestedDonation(id: string): boolean { return !!this.user && this.donationRequests.some(r => r.donation_id === id && r.requester_id === this.user?.id); }
 
   private async uploadImage(file: File): Promise<string> {
@@ -264,7 +327,7 @@ export class CicloDataService {
     return supabase.storage.from('ciclo-util-images').getPublicUrl(path).data.publicUrl;
   }
 
-  private clearData(): void { this.objects = []; this.requests = []; this.donations = []; this.quotes = []; this.donationRequests = []; this.technicians = []; this.technicianApplications = []; this.myTechnicianApplication = null; this.notifications = []; this.reviews = []; this.dataLoadError = ''; this.notifyView(); }
+  private clearData(): void { this.objects = []; this.requests = []; this.donations = []; this.quotes = []; this.donationRequests = []; this.technicians = []; this.technicianApplications = []; this.myTechnicianApplication = null; this.notifications = []; this.reviews = []; this.chatConversations = []; this.chatMessages = []; this.dataLoadError = ''; this.notifyView(); }
   private describeError(error: unknown): string {
     if (error instanceof Error) return error.message;
     if (error && typeof error === 'object' && 'message' in error) return String((error as { message: unknown }).message);
